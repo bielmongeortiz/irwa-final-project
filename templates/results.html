@@ -11,9 +11,9 @@
     {% endif %}
     <hr>
     {% if rag_response %}
-        <div class="mb-4 p-3" style="border: 1px solid #ccc; border-radius: 5px; background-color: #f9f9f9;">
+        <div class="rag-summary mb-4 p-3">
             <h5>AI-Generated Summary:</h5>
-            <p>{{ rag_response }}</p>
+            {{ rag_response }}
         </div>
     {% endif %}
     <hr>

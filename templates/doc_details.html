@@ -1,18 +1,72 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <title>Document Detail - IRWA Search Engine</title>
-</head>
-<body>
-<div><a href="/" >Home</a></div>
-<div><a href="/stats" >Stats</a></div>
-<div><a href="/dashboard" >Dashboard</a></div>
-<h1>Document Detail Page</h1>
-<p>This is a placeholder for document details.</p>
-<p>Here you can display more information about the document.</p>
-<p>For example, you might show the full text of the document, metadata, or other relevant details.</p>
-<p>You can also include links to related documents or resources.</p>
-<p>Feel free to customize this page to fit the needs of your application.</p>
-</body>
-</html>
+{% extends "base.html" %}
+{% block page_title %}{{ page_title }}{% endblock %}
+{% block content %}
+    {% if back_url %}
+        <a class="small" href="{{ back_url }}">← Back to the results for "{{ search_query }}"</a>
+    {% else %}
+        <a class="small" href="/">← New search</a>
+    {% endif %}
+
+    <h4 class="mt-3 mb-1">{{ doc.title }}</h4>
+    <div class="text-muted small">
+        {{ [doc.brand, doc.category, doc.sub_category]|select|join(" · ") }}
+        {% if doc.out_of_stock %}<span class="badge badge-secondary">Out of stock</span>{% endif %}
+    </div>
+
+    {% if doc.images %}
+        <div class="my-3">
+            {% for image in doc.images %}
+                <img class="detail-image mr-2 mb-2" src="{{ image }}" alt="{{ doc.title }} - image {{ loop.index }}"
+                     loading="lazy" onerror="this.style.display='none'">
+            {% endfor %}
+        </div>
+    {% endif %}
+
+    <div class="mb-3">
+        {% if doc.selling_price is not none %}
+            <strong>₹{{ "{:,.0f}".format(doc.selling_price) }}</strong>
+            {% if doc.actual_price is not none and doc.actual_price > doc.selling_price %}
+                <del class="text-muted ml-2">₹{{ "{:,.0f}".format(doc.actual_price) }}</del>
+            {% endif %}
+        {% else %}
+            <span class="text-muted">Price not available</span>
+        {% endif %}
+        {% if doc.discount is not none %}
+            <span class="text-success ml-2">{{ "{:.0f}".format(doc.discount) }}% off</span>
+        {% endif %}
+        <span class="ml-3">
+            {% if doc.average_rating is not none %}★ {{ doc.average_rating }} / 5{% else %}No rating{% endif %}
+        </span>
+    </div>
+
+    <h5>Description</h5>
+    {% if doc.description %}
+        <p>{{ doc.description }}</p>
+    {% else %}
+        <p class="text-muted">This product has no description.</p>
+    {% endif %}
+
+    <h5>Product details</h5>
+    <table class="table table-sm">
+        <tbody>
+            {% for key, value in (doc.product_details or {}).items() %}
+                <tr>
+                    <th scope="row">{{ key }}</th>
+                    <td>{{ value }}</td>
+                </tr>
+            {% endfor %}
+            <tr>
+                <th scope="row">Seller</th>
+                <td>{{ doc.seller or "Not available" }}</td>
+            </tr>
+            <tr>
+                <th scope="row">Product id</th>
+                <td>{{ doc.pid }}</td>
+            </tr>
+        </tbody>
+    </table>
+
+    {% if doc.url %}
+        <a class="btn btn-primary" href="{{ doc.url }}" target="_blank" rel="noopener noreferrer">View on Flipkart ↗</a>
+    {% endif %}
+{% endblock %}

@@ -67,3 +67,20 @@ input[type=submit]:hover {
     height: 96px;
     object-fit: contain;
 }
+
+/* LLM summary on the results page (the markdown answer is converted to HTML) */
+.rag-summary {
+    border: 1px solid #ccc;
+    border-radius: 5px;
+    background-color: #f9f9f9;
+}
+
+.rag-summary > :last-child {
+    margin-bottom: 0;
+}
+
+.detail-image {
+    width: 160px;
+    height: 160px;
+    object-fit: contain;
+}

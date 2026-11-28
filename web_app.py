@@ -1,17 +1,26 @@
 import os
+import sys
 from json import JSONEncoder
 
 import httpagentparser  # for getting the user agent as json
-from flask import Flask, render_template, session
+import markdown
+from flask import Flask, abort, redirect, render_template, session, url_for
 from flask import request
+from markupsafe import Markup, escape
 
 from myapp.analytics.analytics_data import AnalyticsData, ClickedDoc
 from myapp.search.load_corpus import load_corpus
 from myapp.search.objects import Document, StatsDocument
+from myapp.search.preprocessing import clean_seller, compute_discount
 from myapp.search.search_engine import SearchEngine
 from myapp.generation.rag import RAGGenerator
 from dotenv import load_dotenv
 load_dotenv()  # take environment variables from .env
+
+# the log prints queries, titles and LLM answers; on Windows the console may not be UTF-8,
+# and a character such as '‑' in the LLM answer would make print() raise and break the request
+if hasattr(sys.stdout, "reconfigure"):  # some IDEs replace stdout with an object without it
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
 
 # *** for using method to_json in objects ***
@@ -65,10 +74,15 @@ def index():
     return render_template('index.html', page_title="Welcome")
 
 
-@app.route('/search', methods=['POST'])
+@app.route('/search', methods=['GET', 'POST'])
 def search_form_post():
-    
-    search_query = request.form['search-query']
+    # POST comes from the search form; GET from the "back to the results" link of the details page
+    if request.method == 'POST':
+        search_query = request.form['search-query']
+    else:
+        search_query = request.args.get('search-query', '')
+    if not search_query.strip():
+        return redirect(url_for('index'))
 
     session['last_search_query'] = search_query
 
@@ -77,8 +91,13 @@ def search_form_post():
     results, info = search_engine.search(search_query, search_id, corpus)
 
     # generate RAG response based on user query and retrieved results
-    rag_response = rag_generator.generate_response(search_query, results)
-    print("RAG response:", rag_response)
+    # without results there is nothing to summarise, so the LLM is not called
+    rag_response = None
+    if results:
+        rag_response = rag_generator.generate_response(search_query, results)
+        print("RAG response:", rag_response)
+        # the LLM answers in markdown: escape it first, so the model cannot inject HTML, and convert it to HTML
+        rag_response = Markup(markdown.markdown(str(escape(rag_response))))
 
     found_count = info["total"]
     session['last_found_count'] = found_count
@@ -92,21 +111,22 @@ def search_form_post():
 @app.route('/doc_details', methods=['GET'])
 def doc_details():
     """
-    Show document details page
-    ### Replace with your custom logic ###
+    Show the whole information of a product of the corpus.
+    The results page links here with the pid of the product and the search_id of the search it comes from.
     """
-
-    # getting request parameters:
-    # user = request.args.get('user')
     print("doc details session: ")
     print(session)
 
-    res = session["some_var"]
-    print("recovered var from session:", res)
-
     # get the query string parameters from request
-    clicked_doc_id = request.args["pid"]
-    print("click in id={}".format(clicked_doc_id))
+    clicked_doc_id = request.args.get("pid")
+    search_id = request.args.get("search_id")
+    print("click in id={} from search_id={}".format(clicked_doc_id, search_id))
+
+    if clicked_doc_id not in corpus:
+        abort(404)
+    doc: Document = corpus[clicked_doc_id]
+    # same cleaning as in Part 1: derive the missing discount and remove the "Seller changed" artifact
+    doc = doc.model_copy(update={"discount": compute_discount(doc), "seller": clean_seller(doc.seller)})
 
     # store data in statistics table 1
     if clicked_doc_id in analytics_data.fact_clicks.keys():
@@ -116,7 +136,11 @@ def doc_details():
 
     print("fact_clicks count for id={} is {}".format(clicked_doc_id, analytics_data.fact_clicks[clicked_doc_id]))
     print(analytics_data.fact_clicks)
-    return render_template('doc_details.html')
+    # link back to the results of the last query; /search also accepts GET for this
+    search_query = session.get('last_search_query')
+    back_url = url_for('search_form_post', **{'search-query': search_query}) if search_id and search_query else None
+    return render_template('doc_details.html', doc=doc, page_title=doc.title,
+                           search_query=search_query, back_url=back_url)
 
 
 @app.route('/stats', methods=['GET'])

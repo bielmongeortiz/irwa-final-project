@@ -41,7 +41,7 @@ class RAGGenerator:
             client = Groq(
                 api_key=os.environ.get("GROQ_API_KEY"),
             )
-            model_name = os.environ.get("GROQ_MODEL", "llama-3.1-8b-instant")
+            model_name = os.environ.get("GROQ_MODEL", "openai/gpt-oss-120b")
 
             # Format the retrieved results for the prompt
             formatted_results = "\n".join(
