@@ -13,7 +13,7 @@ from myapp.search.load_corpus import load_corpus
 from myapp.search.objects import Document, StatsDocument
 from myapp.search.preprocessing import clean_seller, compute_discount
 from myapp.search.search_engine import SearchEngine
-from myapp.generation.rag import RAGGenerator
+from myapp.generation.rag import ImprovedRAGGenerator
 from dotenv import load_dotenv
 load_dotenv()  # take environment variables from .env
 
@@ -40,8 +40,8 @@ app.secret_key = os.getenv("SECRET_KEY")
 app.session_cookie_name = os.getenv("SESSION_COOKIE_NAME")
 # instantiate our in memory persistence
 analytics_data = AnalyticsData()
-# instantiate RAG generator
-rag_generator = RAGGenerator()
+# instantiate RAG generator (improved version: product metadata and partial-match information)
+rag_generator = ImprovedRAGGenerator()
 
 # load documents corpus into memory.
 full_path = os.path.realpath(__file__)
@@ -94,7 +94,7 @@ def search_form_post():
     # without results there is nothing to summarise, so the LLM is not called
     rag_response = None
     if results:
-        rag_response = rag_generator.generate_response(search_query, results)
+        rag_response = rag_generator.generate_response(search_query, results, info)
         print("RAG response:", rag_response)
         # the LLM answers in markdown: escape it first, so the model cannot inject HTML, and convert it to HTML
         rag_response = Markup(markdown.markdown(str(escape(rag_response))))
