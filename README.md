@@ -138,6 +138,8 @@ git push -u origin main
 |---|---|---|
 | Part 1: Text Processing and EDA | `project_progress/part_1` | [README](project_progress/part_1/README.md) |
 | Part 2: Indexing and Evaluation | `project_progress/part_2` | [README](project_progress/part_2/README.md) |
+| Part 3: Ranking and Filtering | `project_progress/part_3` | [README](project_progress/part_3/README.md) |
+| Part 4: User Interface, RAG and Web Analytics | `project_progress/part_4` | [README](project_progress/part_4/README.md) |
 
 ## Attribution:
 The project is adapted from the following sources:
