@@ -2,30 +2,34 @@
 {% block page_title %}{{ page_title }}{% endblock %}
 
 {% block header %}
-    <!-- Next tag loads Charts.js https://www.chartjs.org/docs/latest/ -->
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/3.6.2/chart.min.js"
-            integrity="sha512-tMabqarPtykgDtdtSqCL3uLVM0gS1ZkUAVhRFu1vSEFgvB73niFQWJuvviDyBGBH22Lcau4rHB5p2K2T0Xvr6Q=="
-            crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+    <!-- Vega-Lite renders the charts built with Altair in analytics_data.py -->
+    <script src="https://cdn.jsdelivr.net/npm/vega@5.30.0"></script>
+    <script src="https://cdn.jsdelivr.net/npm/vega-lite@5.20.1"></script>
+    <script src="https://cdn.jsdelivr.net/npm/vega-embed@6.26.0"></script>
 {% endblock %}
 
 {% block content %}
-
-    <!--
-    Examples of what to show in Dashboard:
-
-    - Ranking of visited documents (from results page)
-    - Visitor's preferred browsers
-    - Visitor's city (from IP)
-    - preferred queries ranking
-    - preferred terms
-    - etc.
-
-    -->
-
     <h3>Dashboard</h3>
-    <iframe src="/plot_number_of_views" width="600" height="400" style="border: none;"></iframe>
+    <p class="text-muted small">Usage of the website since the application started (data kept in memory).
+        Reload the page to update it.</p>
 
+    <div class="row">
+        {% for name, value in kpis.items() %}
+            <div class="col-6 col-md-3 mb-3">
+                <div class="border rounded p-2 text-center">
+                    <div class="h4 mb-0">{{ value }}</div>
+                    <div class="small text-muted">{{ name }}</div>
+                </div>
+            </div>
+        {% endfor %}
+    </div>
 
+    {% for chart in charts %}
+        <h5 class="mt-4">{{ chart.title }}</h5>
+        <p class="small text-muted">{{ chart.text }}</p>
+        <div id="chart-{{ loop.index }}" style="width: 100%;"></div>
+        <script>vegaEmbed("#chart-{{ loop.index }}", {{ chart.spec|tojson }}, {actions: false});</script>
+    {% else %}
+        <p>No data yet: make some searches and click on some results.</p>
+    {% endfor %}
 {% endblock %}
-
-

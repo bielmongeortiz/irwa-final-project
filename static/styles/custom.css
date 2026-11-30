@@ -58,7 +58,7 @@ input[type=submit]:hover {
     min-width: 300px;
     max-width: 584px;
     font-size: 0.95em;
-    adding-left: 5px;
+    padding-left: 5px;
 }
 
 
@@ -83,4 +83,23 @@ input[type=submit]:hover {
     width: 160px;
     height: 160px;
     object-fit: contain;
+}
+
+/* "Dashboard" link in the header (base.html) */
+.dashboard-link {
+    display: inline-block;
+    vertical-align: middle;
+    padding: 0.25rem 0.75rem;
+    border-radius: 0.2rem;
+    background-color: #c8102e;  /* same red as the Search button */
+    color: #ffffff;
+    font-size: 0.5em;           /* the header text is 1.7em */
+    font-weight: normal;
+}
+
+.dashboard-link:hover,
+.dashboard-link:focus {
+    background-color: #850a1e;
+    color: #ffffff;
+    text-decoration: none;
 }

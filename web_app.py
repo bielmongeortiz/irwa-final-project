@@ -1,5 +1,6 @@
 import os
 import sys
+import uuid
 from json import JSONEncoder
 
 import httpagentparser  # for getting the user agent as json
@@ -8,9 +9,9 @@ from flask import Flask, abort, redirect, render_template, session, url_for
 from flask import request
 from markupsafe import Markup, escape
 
-from myapp.analytics.analytics_data import AnalyticsData, ClickedDoc
+from myapp.analytics.analytics_data import AnalyticsData
 from myapp.search.load_corpus import load_corpus
-from myapp.search.objects import Document, StatsDocument
+from myapp.search.objects import Document
 from myapp.search.preprocessing import clean_seller, compute_discount
 from myapp.search.search_engine import SearchEngine
 from myapp.generation.rag import ImprovedRAGGenerator
@@ -42,6 +43,8 @@ app.session_cookie_name = os.getenv("SESSION_COOKIE_NAME")
 analytics_data = AnalyticsData()
 # instantiate RAG generator (improved version: product metadata and partial-match information)
 rag_generator = ImprovedRAGGenerator()
+# results page of each search (search_id -> results, info, RAG answer), reused by the "back to the results" link
+search_cache = {}
 
 # load documents corpus into memory.
 full_path = os.path.realpath(__file__)
@@ -52,6 +55,21 @@ corpus = load_corpus(file_path)
 search_engine = SearchEngine(corpus)
 # Log first element of corpus to verify it loaded correctly:
 print("\nCorpus is loaded... \n First element:\n", list(corpus.values())[0])
+
+
+@app.before_request
+def track_request():
+    """
+    Web analytics: store every page request before Flask answers it.
+    The static files (css, images) and the dashboard itself are not tracked.
+    The session cookie gets a random id the first time, to know which requests come from the same visitor.
+    """
+    if request.endpoint in (None, "static", "dashboard"):
+        return
+    if "sid" not in session:
+        session["sid"] = uuid.uuid4().hex
+    analytics_data.save_request(session["sid"], request.headers.get("User-Agent", ""), request.remote_addr,
+                                request.path, request.method)
 
 
 # Home URL "/"
@@ -86,18 +104,26 @@ def search_form_post():
 
     session['last_search_query'] = search_query
 
-    search_id = analytics_data.save_query_terms(search_query)
+    # the "back to the results" link sends the id of the search it repeats, so it is not stored as a new search
+    search_id = request.args.get('search_id', type=int)
+    if search_id is None:
+        search_id = analytics_data.save_query(session["sid"], search_query)
 
-    results, info = search_engine.search(search_query, search_id, corpus)
+    if search_id in search_cache:
+        # back to the results: show the same page again without searching nor calling the LLM again
+        results, info, rag_response = search_cache[search_id]
+    else:
+        results, info = search_engine.search(search_query, search_id, corpus)
 
-    # generate RAG response based on user query and retrieved results
-    # without results there is nothing to summarise, so the LLM is not called
-    rag_response = None
-    if results:
-        rag_response = rag_generator.generate_response(search_query, results, info)
-        print("RAG response:", rag_response)
-        # the LLM answers in markdown: escape it first, so the model cannot inject HTML, and convert it to HTML
-        rag_response = Markup(markdown.markdown(str(escape(rag_response))))
+        # generate RAG response based on user query and retrieved results
+        # without results there is nothing to summarise, so the LLM is not called
+        rag_response = None
+        if results:
+            rag_response = rag_generator.generate_response(search_query, results, info)
+            print("RAG response:", rag_response)
+            # the LLM answers in markdown: escape it first, so the model cannot inject HTML, and convert it to HTML
+            rag_response = Markup(markdown.markdown(str(escape(rag_response))))
+        search_cache[search_id] = (results, info, rag_response)
 
     found_count = info["total"]
     session['last_found_count'] = found_count
@@ -119,8 +145,9 @@ def doc_details():
 
     # get the query string parameters from request
     clicked_doc_id = request.args.get("pid")
-    search_id = request.args.get("search_id")
-    print("click in id={} from search_id={}".format(clicked_doc_id, search_id))
+    search_id = request.args.get("search_id", type=int)
+    rank = request.args.get("rank", type=int)
+    print("click in id={} from search_id={} at rank {}".format(clicked_doc_id, search_id, rank))
 
     if clicked_doc_id not in corpus:
         abort(404)
@@ -128,59 +155,24 @@ def doc_details():
     # same cleaning as in Part 1: derive the missing discount and remove the "Seller changed" artifact
     doc = doc.model_copy(update={"discount": compute_discount(doc), "seller": clean_seller(doc.seller)})
 
-    # store data in statistics table 1
-    if clicked_doc_id in analytics_data.fact_clicks.keys():
-        analytics_data.fact_clicks[clicked_doc_id] += 1
-    else:
-        analytics_data.fact_clicks[clicked_doc_id] = 1
+    # web analytics: a click on a result of a search (opening a product without a search is not a click)
+    if search_id is not None:
+        analytics_data.save_click(session["sid"], search_id, clicked_doc_id, doc.title, rank)
 
-    print("fact_clicks count for id={} is {}".format(clicked_doc_id, analytics_data.fact_clicks[clicked_doc_id]))
-    print(analytics_data.fact_clicks)
     # link back to the results of the last query; /search also accepts GET for this
     search_query = session.get('last_search_query')
-    back_url = url_for('search_form_post', **{'search-query': search_query}) if search_id and search_query else None
+    back_url = None
+    if search_id and search_query:
+        back_url = url_for('search_form_post', **{'search-query': search_query, 'search_id': search_id})
     return render_template('doc_details.html', doc=doc, page_title=doc.title,
                            search_query=search_query, back_url=back_url)
 
 
-@app.route('/stats', methods=['GET'])
-def stats():
-    """
-    Show simple statistics example. ### Replace with yourdashboard ###
-    :return:
-    """
-
-    docs = []
-    for doc_id in analytics_data.fact_clicks:
-        row: Document = corpus[doc_id]
-        count = analytics_data.fact_clicks[doc_id]
-        doc = StatsDocument(pid=row.pid, title=row.title, description=row.description, url=row.url, count=count)
-        docs.append(doc)
-    
-    # simulate sort by ranking
-    docs.sort(key=lambda doc: doc.count, reverse=True)
-    return render_template('stats.html', clicks_data=docs)
-
-
 @app.route('/dashboard', methods=['GET'])
 def dashboard():
-    visited_docs = []
-    for doc_id in analytics_data.fact_clicks.keys():
-        d: Document = corpus[doc_id]
-        doc = ClickedDoc(doc_id, d.description, analytics_data.fact_clicks[doc_id])
-        visited_docs.append(doc)
-
-    # simulate sort by ranking
-    visited_docs.sort(key=lambda doc: doc.counter, reverse=True)
-
-    for doc in visited_docs: print(doc)
-    return render_template('dashboard.html', visited_docs=visited_docs)
-
-
-# New route added for generating an examples of basic Altair plot (used for dashboard)
-@app.route('/plot_number_of_views', methods=['GET'])
-def plot_number_of_views():
-    return analytics_data.plot_number_of_views()
+    """Web analytics dashboard: key indicators and charts computed from the data stored in memory."""
+    return render_template('dashboard.html', page_title="Dashboard",
+                           kpis=analytics_data.kpis(), charts=analytics_data.charts())
 
 
 if __name__ == "__main__":

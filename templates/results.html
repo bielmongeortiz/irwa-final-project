@@ -24,7 +24,7 @@
                      loading="lazy" onerror="this.style.display='none'">
             {% endif %}
             <div class="media-body">
-                <h5 class="mb-1">{{ loop.index }}. <a href="{{ item.details_url }}">{{ item.title }}</a></h5>
+                <h5 class="mb-1">{{ loop.index }}. <a href="{{ item.details_url }}&rank={{ loop.index }}">{{ item.title }}</a></h5>
                 <div class="text-muted small">
                     {{ [item.brand, item.sub_category]|select|join(" · ") }}
                     {% if item.out_of_stock %}<span class="badge badge-secondary">Out of stock</span>{% endif %}
